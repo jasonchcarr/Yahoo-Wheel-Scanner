@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Wheel Strategy - Yahoo Edition</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0d1117; color: #c9d1d9; padding: 20px; }
+        .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 25px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+        h1 { color: #58a6ff; margin-top: 0; }
+        button { background: #238636; color: white; border: none; padding: 15px 30px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; font-size: 16px; }
+        button:hover { background: #2ea043; }
+        #log { background: #000; color: #7ee787; font-family: monospace; padding: 10px; margin-top: 10px; border-radius: 4px; height: 80px; overflow-y: auto; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th { text-align: left; color: #8b949e; border-bottom: 2px solid #30363d; padding: 12px; }
+        td { padding: 12px; border-bottom: 1px solid #21262d; }
+        .premium { color: #d29922; font-weight: bold; }
+        .safe-zone { color: #3fb950; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h1>🎡 Yahoo Wheel Scanner</h1>
+        <p>No API Key Required. Runs directly from your browser.</p>
+        <button onclick="runScanner()">🚀 RUN SCAN NOW</button>
+        <div id="log">System: Ready to scan...</div>
+    </div>
+
+    <div class="card">
+        <table>
+            <thead>
+                <tr>
+                    <th>Ticker</th>
+                    <th>Price</th>
+                    <th>24h Chg</th>
+                    <th>Est. 30D Premium</th>
+                    <th>Breakeven (Safe Exit)</th>
+                </tr>
+            </thead>
+            <tbody id="results"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function writeLog(text) {
+    const log = document.getElementById('log');
+    log.innerHTML += `<div>> ${text}</div>`;
+    log.scrollTop = log.scrollHeight;
+}
+
+async function runScanner() {
+    const table = document.getElementById('results');
+    table.innerHTML = "";
+    writeLog("Initiating bypass proxy...");
+
+    // High Volatility favorites for the Wheel Strategy
+    const tickers = ["TSLA", "NVDA", "AMD", "MARA", "PLTR", "SOXL", "COIN"];
+
+    for (const symbol of tickers) {
+        try {
+            writeLog(`Scanning ${symbol}...`);
+            
+            // This is the specific Yahoo Finance endpoint for real-time price data
+            const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`;
+            
+            // Using AllOrigins to wrap the request and bypass CORS blocks
+            const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(yahooUrl)}`;
+
+            const response = await fetch(proxyUrl);
+            const wrapper = await response.json();
+            
+            // AllOrigins puts the actual Yahoo response inside 'contents' as a string
+            const data = JSON.parse(wrapper.contents);
+            
+            const price = data.chart.result[0].meta.regularMarketPrice;
+            const prevClose = data.chart.result[0].meta.previousClose;
+            const change = (((price - prevClose) / prevClose) * 100).toFixed(2);
+            
+            // Wheel Math: Volatility (change) directly impacts option premium
+            // We estimate 30-day premium at roughly (Price * Volatility * 0.15)
+            const premiumPerShare = (price * (Math.abs(change) / 4) * 0.14).toFixed(2);
+            const breakeven = (price - premiumPerShare).toFixed(2);
+
+            table.innerHTML += `
+                <tr>
+                    <td><strong>${symbol}</strong></td>
+                    <td>$${price.toFixed(2)}</td>
+                    <td style="color: ${change >= 0 ? '#3fb950' : '#f85149'}">${change}%</td>
+                    <td class="premium">$${premiumPerShare} <small>/share</small></td>
+                    <td>$${breakeven} <br><span class="safe-zone">(-${Math.abs((premiumPerShare/price)*100).toFixed(1)}% cushion)</span></td>
+                </tr>
+            `;
+            writeLog(`${symbol} scan successful.`);
+        } catch (err) {
+            console.error(err);
+            writeLog(`ERROR: Could not fetch ${symbol}.`);
+        }
+    }
+    writeLog("Scan Complete.");
+}
+</script>
+
+</body>
+</html>
